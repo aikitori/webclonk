@@ -28,8 +28,7 @@
   var KEYS = {
     left: [['z', 'KeyZ', 90], ['y', 'KeyY', 89]],   // Z, or Y with the German key layout
     right: [['c', 'KeyC', 67]], up: [['s', 'KeyS', 83]], down: [['x', 'KeyX', 88]],
-    // Jump'n'Run digs only while a direction is held: hold down, then dig (like X + D on a keyboard)
-    throw: [['a', 'KeyA', 65]], dig: [['x', 'KeyX', 88], ['d', 'KeyD', 68]], special: [['v', 'KeyV', 86]],
+    throw: [['a', 'KeyA', 65]], dig: [['d', 'KeyD', 68]], special: [['v', 'KeyV', 86]],
     special2: [['f', 'KeyF', 70]], next: [['e', 'KeyE', 69]], prev: [['q', 'KeyQ', 81]],
     menu: [['r', 'KeyR', 82], ['<', 'IntlBackslash', 226]],  // R, or < with the German layout
     escape: [['Escape', 'Escape', 27]], enter: [['Enter', 'Enter', 13]],
@@ -49,7 +48,7 @@
     ['up', '▲', 'pad up'], ['left', '◀', 'pad left'], ['right', '▶', 'pad right'], ['down', '▼', 'pad down'],
   ];
   var ACTIONS = [
-    ['throw', 'Werfen'], ['dig', 'Graben ⬇'], ['special', 'Spezial'], ['menu', 'Menü'], ['next', 'Clonk ▸'],
+    ['throw', 'Werfen'], ['dig', 'Graben'], ['special', 'Spezial'], ['menu', 'Menü'], ['next', 'Clonk ▸'],
   ];
 
   function button(parent, action, label, cls) {
