@@ -149,6 +149,15 @@
 
   var nameEl = $('name');
   nameEl.value = localStorage.getItem('webclonk.name') || '';
+  function browserId() {
+    var id = localStorage.getItem('webclonk.uid');
+    if (!id) {
+      var b = new Uint8Array(12); crypto.getRandomValues(b);
+      id = Array.prototype.map.call(b, function (x) { return (x < 16 ? '0' : '') + x.toString(16); }).join('');
+      localStorage.setItem('webclonk.uid', id);
+    }
+    return id;
+  }
   function playerName() {
     var n = nameEl.value.trim();
     if (!n) { nameEl.focus(); nameEl.style.borderColor = '#ff8a6a'; return null; }
@@ -172,6 +181,7 @@
     if (started) return;
     webclonk.name = playerName();
     if (!webclonk.name) return;
+    webclonk.uid = browserId(); // rejoining a network game takes over the player by this id
     guardNetworkGame(webclonk);
     started = true;
     clearInterval(pollTimer);
