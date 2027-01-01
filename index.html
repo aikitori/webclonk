@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>WebClonk</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #15110d; color: #e8dcc8; font: 15px/1.4 system-ui, sans-serif; }
+  canvas { position: fixed; background: #000; outline: none; display: none; touch-action: none; }
+  #status { position: absolute; left: 8px; top: 8px; color: #b9a98f; }
+  #lobby { max-width: 640px; margin: 0 auto; padding: 48px 20px; }
+  h1 { margin: 0 0 4px; font-size: 32px; color: #f3c969; }
+  h2 { font-size: 17px; margin: 28px 0 10px; color: #f3c969; }
+  .sub { color: #a8987e; margin: 0 0 20px; }
+  button { background: #7a4b22; color: #fff3da; border: 1px solid #a8733f; border-radius: 6px; padding: 8px 16px; font: inherit; cursor: pointer; }
+  button:hover { background: #8e5a2b; }
+  button:disabled { opacity: .5; cursor: default; }
+  input { background: #241c15; color: #e8dcc8; border: 1px solid #5a4633; border-radius: 6px; padding: 8px 10px; font: inherit; width: 220px; }
+  .games { border: 1px solid #3b2f24; border-radius: 8px; overflow: hidden; }
+  .game { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid #3b2f24; }
+  .game:first-child { border-top: 0; }
+  .game .t { flex: 1; }
+  .game .meta { color: #a8987e; font-size: 13px; }
+  .empty { padding: 14px; color: #a8987e; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .err { color: #ff8a6a; min-height: 1.4em; margin-top: 6px; }
+  .hint { color: #a8987e; font-size: 13px; margin-top: 6px; }
+  #soundBtn { position: fixed; top: 8px; right: 8px; z-index: 10; padding: 6px 12px; font-size: 14px; }
+  #fsBtn { position: fixed; top: 8px; right: 130px; z-index: 10; padding: 6px 12px; font-size: 14px; opacity: .35; }
+  #fsBtn:hover { opacity: 1; }
+  #soundBtn.off { background: #a33b1f; border-color: #d0603c; }
+  /* touch controls (web/touch.js) */
+  #touch { display: none; }
+  body.touchmode #touch { display: block; }
+  body.touchmode.notouch #touch .tpad, body.touchmode.notouch #touch .tact { display: none; }
+  body.touchmode { overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+  body.touchmode footer, body.ingame footer { display: none; }
+  .tbtn { position: absolute; display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+    background: rgba(40, 28, 18, .45); color: rgba(255, 240, 210, .9); border: 2px solid rgba(243, 201, 105, .45);
+    border-radius: 50%; font: 600 14px system-ui, sans-serif; touch-action: none; -webkit-tap-highlight-color: transparent; z-index: 20; }
+  .tbtn.on { background: rgba(243, 201, 105, .55); color: #1a120b; }
+  .tpad { position: fixed; left: max(12px, env(safe-area-inset-left)); bottom: 14px; width: 168px; height: 168px; z-index: 20; }
+  .tpad .tbtn { width: 60px; height: 60px; font-size: 22px; }
+  .tpad .up { left: 54px; top: 0; } .tpad .down { left: 54px; bottom: 0; }
+  .tpad .left { left: 0; top: 54px; } .tpad .right { right: 0; top: 54px; }
+  .tact { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: 14px; width: 190px; height: 170px; z-index: 20; }
+  .tact .tbtn { width: 66px; height: 66px; }
+  .tact .tbtn:nth-child(1) { right: 0; bottom: 0; }        /* Werfen */
+  .tact .tbtn:nth-child(2) { right: 74px; bottom: 0; }     /* Graben */
+  .tact .tbtn:nth-child(3) { right: 0; bottom: 76px; }     /* Spezial */
+  .tact .tbtn:nth-child(4) { right: 74px; bottom: 76px; }  /* Menue */
+  .tact .tbtn:nth-child(5) { right: 148px; bottom: 38px; width: 50px; height: 50px; font-size: 12px; } /* Clonk */
+  .ttop { position: fixed; left: max(8px, env(safe-area-inset-left)); top: 8px; z-index: 20; display: flex; gap: 8px; }
+  .ttop .tbtn { position: static; width: 40px; height: 40px; border-radius: 10px; font-size: 18px; }
+  #rotate { display: none; }
+  body.touchmode.portrait #rotate { display: block; position: fixed; left: 0; right: 0; top: 30%; text-align: center;
+    font-size: 18px; color: #f3c969; z-index: 15; pointer-events: none; text-shadow: 0 1px 3px #000; }
+  .rejoin { margin-top: 20px; padding: 12px 14px; border: 1px solid #a8733f; border-radius: 8px; background: #2a1f15; }
+  footer { position: fixed; bottom: 4px; left: 8px; font-size: 11px; color: #6f6252; }
+</style>
+</head>
+<body>
+<div id="lobby">
+  <h1>WebClonk</h1>
+  <p class="sub">Clonk Rage im Browser</p>
+  <p class="hint" id="p2pHint" style="display:none">Ohne Server: Spiele laufen direkt zwischen den Browsern (WebRTC) und werden über öffentliche Nostr-Relays gefunden. <span id="relayState"></span></p>
+
+  <h2>Dein Name</h2>
+  <input id="name" maxlength="24" placeholder="z. B. Fabian" autocomplete="nickname">
+
+  <div id="rejoin" style="display:none" class="rejoin"><span id="rejoinText"></span> <button id="rejoinCancel">Abbrechen</button></div>
+
+  <h2>Offene Spiele</h2>
+  <div class="games" id="games"><div class="empty">Lade…</div></div>
+  <div class="err" id="joinErr"></div>
+
+  <h2>Spiel erstellen</h2>
+  <div class="row">
+    <input type="password" id="pw" placeholder="Admin-Passwort" autocomplete="current-password">
+    <button id="hostBtn">Erstellen</button>
+  </div>
+  <div class="err" id="hostErr"></div>
+  <div class="hint">Im Spiel dann „Netzwerkspiel starten“ → „Neues Spiel“ und ein Szenario wählen.</div>
+
+  <h2>Allein spielen</h2>
+  <button id="soloBtn">Einzelspieler</button>
+</div>
+<canvas id="canvas" width="800" height="600" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+<div id="status"></div>
+<button id="soundBtn" style="display:none">🔇 Ton antippen</button>
+<footer>'Clonk' is a registered trademark of Matthes Bender. Game content &copy; RedWolf Design, CC BY-NC 4.0.</footer>
+<script src="config.js"></script>
+<script src="persist.js"></script>
+<script src="touch.js"></script>
+<script src="net.js"></script>
+<script src="nostr.js"></script>
+<script src="p2p.js"></script>
+<script>
+  // Browsers only let audio play after a user gesture; the engine opens its AudioContext later
+  // (after loading), so remember every context and resume suspended ones on the next input.
+  (function () {
+    var Orig = window.AudioContext || window.webkitAudioContext;
+    if (!Orig) return;
+    var contexts = [];
+    var MUTE = 'webclonk.muted', muted = localStorage.getItem(MUTE) === '1';
+    function Tracked(opts) { var c = new Orig(opts); contexts.push(c); if (muted) c.suspend(); return c; }
+    Tracked.prototype = Orig.prototype;
+    window.AudioContext = window.webkitAudioContext = Tracked;
+    function resume() {
+      if (muted) return;
+      contexts.forEach(function (c) {
+        if (c.state !== 'running') c.resume();
+        // some mobile browsers only unlock output once a sound starts inside the gesture
+        try { var s = c.createBufferSource(); s.buffer = c.createBuffer(1, 1, 22050); s.connect(c.destination); s.start(0); } catch (e) { }
+      });
+    }
+    ['pointerdown', 'keydown', 'touchstart', 'touchend', 'click'].forEach(function (e) { window.addEventListener(e, resume, true); });
+    window.webclonkAudioContexts = contexts;
+    // sound button: shows the state, a tap starts the audio
+    document.addEventListener('DOMContentLoaded', function () {
+      var btn = document.getElementById('soundBtn');
+      function show() {
+        if (!contexts.length) { btn.style.display = 'none'; return; }
+        btn.style.display = 'block';
+        var on = contexts.some(function (c) { return c.state === 'running'; });
+        btn.textContent = muted ? '🔇 Ton aus' : on ? '🔊 Ton an' : '🔇 Ton antippen';
+        btn.title = muted ? 'Ton einschalten' : 'Ton ausschalten';
+        btn.classList.toggle('off', muted || !on);
+      }
+      // a click first unlocks the audio (capture listener above); when it already played, it mutes
+      var wasRunning = false;
+      btn.addEventListener('pointerdown', function () { wasRunning = contexts.some(function (c) { return c.state === 'running'; }); }, true);
+      btn.addEventListener('click', function () {
+        if (muted) { muted = false; resume(); }
+        else if (wasRunning) { muted = true; contexts.forEach(function (c) { c.suspend(); }); }
+        localStorage.setItem(MUTE, muted ? '1' : '0');
+        setTimeout(show, 50);
+        var cv = document.getElementById('canvas'); if (cv) cv.focus();
+      });
+      setInterval(show, 500);
+    });
+  })();
+</script>
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  var statusEl = $('status'), canvas = $('canvas');
+  var P2P = !!window.WEBCLONK_P2P || /[?&]p2p\b/.test(location.search);
+
+
+  var nameEl = $('name');
+  nameEl.value = localStorage.getItem('webclonk.name') || '';
+  function playerName() {
+    var n = nameEl.value.trim();
+    if (!n) { nameEl.focus(); nameEl.style.borderColor = '#ff8a6a'; return null; }
+    localStorage.setItem('webclonk.name', n);
+    return n;
+  }
+
+  var started = false, pollTimer, engineExited = false;
+  var AUTOSTART = 'webclonk.autostart';
+  // A reload during a network game drops this browser out of it: ask first, and remember the
+  // game so the page can join it again right away (sessionStorage: this tab only)
+  var REJOIN = 'webclonk.rejoin';
+  function guardNetworkGame(webclonk) {
+    if (webclonk.mode === 'solo') return;
+    window.addEventListener('beforeunload', function (e) { if (engineExited) return; e.preventDefault(); e.returnValue = ''; });
+    if (webclonk.mode === 'join') sessionStorage.setItem(REJOIN, JSON.stringify({ game: webclonk.game, at: Date.now() }));
+    else sessionStorage.removeItem(REJOIN);
+  }
+
+  function startEngine(webclonk, args) {
+    if (started) return;
+    webclonk.name = playerName();
+    if (!webclonk.name) return;
+    guardNetworkGame(webclonk);
+    started = true;
+    clearInterval(pollTimer);
+    $('lobby').style.display = 'none';
+    document.body.classList.add("ingame");
+    canvas.style.display = 'block';
+    WebClonkTouch.start(); // fit to screen, touch controls on phones
+    window.Module = {
+      canvas: canvas,
+      arguments: args || [],
+      webclonk: webclonk,
+      preRun: [function () { FS.mkdirTree('/clonk'); FS.chdir('/clonk'); }],
+      print: function (t) { console.log(t); },
+      printErr: function (t) { console.warn(t); },
+      setStatus: function (t) { statusEl.textContent = t || ''; },
+      onRuntimeInitialized: function () { canvas.focus(); },
+      // "Exit" in the menu: save, then back to the lobby (or straight into the game again when
+      // the engine asks for a restart, e.g. after changing the language)
+      onEngineExit: function (restart) {
+        engineExited = true;
+        statusEl.textContent = 'Beendet …';
+        canvas.style.display = 'none';
+        window.WebClonkPersist.sync();
+        sessionStorage.removeItem(REJOIN);
+        if (restart && webclonk.mode === 'solo') sessionStorage.setItem(AUTOSTART, 'solo');
+        setTimeout(function () { location.reload(); }, 800);
+      },
+    };
+    window.WebClonkPersist.attach(window.Module); // players and settings in IndexedDB
+    window.onerror = function (msg) { statusEl.textContent = 'Fehler: ' + msg; };
+    var s = document.createElement('script');
+    s.src = 'clonk.js';
+    document.body.appendChild(s);
+  }
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  var games = [];
+  function render(list) {
+    games = list;
+    var el = $('games');
+    if (!list.length) { el.innerHTML = '<div class="empty">Gerade ist kein Spiel offen.</div>'; return; }
+    el.innerHTML = list.map(function (g) {
+      var state = g.state === 'Lobby' ? 'Lobby' : g.state === 'Running' ? 'läuft' : g.state;
+      return '<div class="game"><div class="t">' + esc(g.title) + '<div class="meta">' + esc(state) + ' · ' + g.clients +
+        ' Teilnehmer' + '</div></div>' +
+        '<button data-game="' + esc(g.id) + '"' + (g.joinable ? '' : ' disabled') + '>Beitreten</button></div>';
+    }).join('');
+  }
+  function refresh() {
+    if (P2P) return;
+    fetch('api/games', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(render)
+      .catch(function () { $('games').innerHTML = '<div class="empty">Server nicht erreichbar.</div>'; });
+  }
+  function join(g) {
+    if (P2P) startEngine({ mode: 'join', p2p: true, game: g.id, host: g.host }, ['/join:' + g.id]);
+    else startEngine({ mode: 'join', game: g.id }, ['/join:' + g.id]);
+  }
+  $('games').addEventListener('click', function (e) {
+    var id = e.target.getAttribute && e.target.getAttribute('data-game');
+    var g = games.filter(function (x) { return x.id === id; })[0];
+    if (g) join(g);
+  });
+
+  $('hostBtn').addEventListener('click', function () {
+    if (P2P) return startEngine({ mode: 'host', p2p: true });
+    var pw = $('pw').value;
+    $('hostErr').textContent = '';
+    $('hostBtn').disabled = true;
+    fetch('api/check-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) })
+      .then(function (r) {
+        $('hostBtn').disabled = false;
+        if (r.status === 200) startEngine({ mode: 'host', password: pw });
+        else $('hostErr').textContent = r.status === 429 ? 'Zu viele Fehlversuche, bitte später erneut.' : 'Falsches Passwort.';
+      })
+      .catch(function () { $('hostBtn').disabled = false; $('hostErr').textContent = 'Server nicht erreichbar.'; });
+  });
+  $('pw').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('hostBtn').click(); });
+  $('soloBtn').addEventListener('click', function () { startEngine({ mode: 'solo' }); });
+
+  function tryRejoin() {
+    var saved; try { saved = JSON.parse(sessionStorage.getItem(REJOIN) || 'null'); } catch (e) { }
+    if (!saved || !saved.game || !nameEl.value.trim()) return;
+    var box = $('rejoin'), left = 3, tries = 0;
+    var tick = function () {
+      if (started || !sessionStorage.getItem(REJOIN)) { box.style.display = 'none'; return; }
+      var g = games.filter(function (x) { return x.id === saved.game && x.joinable; })[0];
+      if (!g) { // list not there yet (P2P: relays still connecting)
+        if (++tries > (P2P ? 15 : 3)) { sessionStorage.removeItem(REJOIN); box.style.display = 'none'; return; }
+        return setTimeout(tick, 1000);
+      }
+      box.style.display = 'block';
+      $('rejoinText').textContent = 'Verbinde wieder mit „' + g.title + '“ in ' + left + ' s …';
+      if (left-- <= 0) { box.style.display = 'none'; join(g); }
+      else setTimeout(tick, 1000);
+    };
+    setTimeout(tick, P2P ? 1000 : 300);
+  }
+  $('rejoinCancel').addEventListener('click', function () { sessionStorage.removeItem(REJOIN); $('rejoin').style.display = 'none'; });
+
+  if (P2P) {
+    $('p2pHint').style.display = 'block';
+    $('pw').style.display = 'none';
+    var stopWatch = WebClonkP2P.watchGames(render);
+    var relayTimer = setInterval(function () {
+      if (started) { clearInterval(relayTimer); stopWatch(); return; }
+      var k = WebClonkP2P.relays();
+      $('relayState').textContent = k ? '(' + k + ' Relays verbunden)' : '(verbinde mit Relays …)';
+    }, 1000);
+  }
+  refresh();
+  if (sessionStorage.getItem(AUTOSTART) === 'solo' && nameEl.value.trim()) {
+    sessionStorage.removeItem(AUTOSTART);
+    startEngine({ mode: 'solo' });
+  }
+  tryRejoin();
+  if (!P2P) pollTimer = setInterval(refresh, 3000);
+</script>
+</body>
+</html>
