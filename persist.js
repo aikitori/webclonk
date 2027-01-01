@@ -83,8 +83,73 @@
     tx.onerror = tx.onabort = function () { busy = false; console.warn('persist: saving failed', tx.error); };
   }
 
+  // ---- backup and restore (start screen, engine not running) ----
+  // A backup is a JSON file: the stored player files and config, and the webclonk.* entries of
+  // localStorage (name, browser id, sound).
+  var FORMAT = 'webclonk-backup', MAX_FILE = 4 << 20, MAX_TOTAL = 32 << 20;
+
+  function b64(u8) {
+    var s = '';
+    for (var i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  function unb64(str) {
+    var t = atob(str), u = new Uint8Array(t.length);
+    for (var i = 0; i < t.length; i++) u[i] = t.charCodeAt(i);
+    return u;
+  }
+  // only what persist.js itself stores may come back in
+  function allowedPath(p) {
+    if (typeof p !== 'string' || p.indexOf('..') >= 0 || p.indexOf('//') >= 0) return false;
+    return /^\/clonk\/[^\/]+\.c4p(\/[^\/]+)*$/i.test(p) || p.indexOf(USER_DIR + '/') === 0 || p === USER_DIR;
+  }
+
+  function exportBackup() {
+    return openDb().then(function (d) { db = db || d; return loadAll(); }).then(function (files) {
+      var out = { format: FORMAT, version: 1, created: new Date().toISOString(), files: {}, local: {} };
+      files.forEach(function (data, p) { out.files[p] = b64(data instanceof Uint8Array ? data : new Uint8Array(data)); });
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf('webclonk.') === 0) out.local[k] = localStorage.getItem(k);
+      }
+      return { blob: new Blob([JSON.stringify(out)], { type: 'application/json' }), count: files.size };
+    });
+  }
+
+  function importBackup(file) {
+    return file.text().then(function (text) {
+      var data;
+      try { data = JSON.parse(text); } catch (e) { throw new Error('Keine gültige Sicherungsdatei.'); }
+      if (!data || data.format !== FORMAT || typeof data.files !== 'object') throw new Error('Keine WebClonk-Sicherung.');
+      var files = new Map(), total = 0;
+      Object.keys(data.files).forEach(function (p) {
+        if (!allowedPath(p) || typeof data.files[p] !== 'string') throw new Error('Unerwarteter Eintrag in der Sicherung: ' + p);
+        var u = unb64(data.files[p]);
+        if (u.length > MAX_FILE || (total += u.length) > MAX_TOTAL) throw new Error('Sicherung ist zu groß.');
+        files.set(p, u);
+      });
+      return openDb().then(function (d) {
+        return new Promise(function (resolve, reject) {
+          var tx = d.transaction(STORE, 'readwrite'), st = tx.objectStore(STORE);
+          st.clear();
+          files.forEach(function (u, p) { st.put(u, p); });
+          tx.oncomplete = function () { resolve(); };
+          tx.onerror = tx.onabort = function () { reject(tx.error || new Error('Speichern fehlgeschlagen.')); };
+        });
+      }).then(function () {
+        var local = data.local && typeof data.local === 'object' ? data.local : {};
+        Object.keys(local).forEach(function (k) {
+          if (k.indexOf('webclonk.') === 0 && typeof local[k] === 'string' && local[k].length < 4096) localStorage.setItem(k, local[k]);
+        });
+        return files.size;
+      });
+    });
+  }
+
   // Call before clonk.js is loaded; hooks into Module.preRun
   window.WebClonkPersist = {
+    exportBackup: exportBackup,
+    importBackup: importBackup,
     attach: function (Module) {
       Module.preRun = Module.preRun || [];
       Module.preRun.unshift(function () {

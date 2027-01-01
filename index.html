@@ -84,6 +84,15 @@
 
   <h2>Allein spielen</h2>
   <button id="soloBtn">Einzelspieler</button>
+
+  <h2>Sicherung</h2>
+  <div class="row">
+    <button id="backupBtn">Sicherung herunterladen</button>
+    <button id="restoreBtn">Sicherung einspielen</button>
+    <input type="file" id="restoreFile" accept=".json,application/json" style="display:none">
+  </div>
+  <div class="hint">Spieler, Einstellungen und dein Name werden nur in diesem Browser gespeichert. Mit einer Sicherung nimmst du sie auf ein anderes Gerät mit.</div>
+  <div class="err" id="backupMsg"></div>
 </div>
 <canvas id="canvas" width="800" height="600" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
 <div id="status"></div>
@@ -261,6 +270,33 @@
   });
   $('pw').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('hostBtn').click(); });
   $('soloBtn').addEventListener('click', function () { startEngine({ mode: 'solo' }); });
+
+  // backup and restore of players and settings (web/persist.js)
+  $('backupBtn').addEventListener('click', function () {
+    $('backupMsg').textContent = '';
+    WebClonkPersist.exportBackup().then(function (r) {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(r.blob);
+      a.download = 'webclonk-sicherung-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+      $('backupMsg').style.color = '#9fd18b';
+      $('backupMsg').textContent = r.count ? 'Sicherung mit ' + r.count + ' Dateien heruntergeladen.' : 'Noch nichts gespeichert – die Sicherung enthält nur deinen Namen.';
+    }).catch(function (e) { $('backupMsg').style.color = ''; $('backupMsg').textContent = 'Sicherung fehlgeschlagen: ' + e.message; });
+  });
+  $('restoreBtn').addEventListener('click', function () { $('restoreFile').value = ''; $('restoreFile').click(); });
+  $('restoreFile').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    if (!confirm('Sicherung „' + f.name + '“ einspielen? Die Spieler und Einstellungen in diesem Browser werden ersetzt.')) return;
+    $('backupMsg').style.color = '';
+    $('backupMsg').textContent = 'Spiele Sicherung ein …';
+    WebClonkPersist.importBackup(f).then(function (n) {
+      $('backupMsg').style.color = '#9fd18b';
+      $('backupMsg').textContent = n + ' Dateien wiederhergestellt. Seite lädt neu …';
+      setTimeout(function () { location.reload(); }, 1200);
+    }).catch(function (e) { $('backupMsg').textContent = 'Einspielen fehlgeschlagen: ' + e.message; });
+  });
 
   function tryRejoin() {
     var saved; try { saved = JSON.parse(sessionStorage.getItem(REJOIN) || 'null'); } catch (e) { }
